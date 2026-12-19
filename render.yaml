@@ -72,6 +72,7 @@ services:
     plan: starter
     region: oregon
     maxmemoryPolicy: noeviction
+    ipAllowList: []
 
 databases:
   - name: reconcile-db
