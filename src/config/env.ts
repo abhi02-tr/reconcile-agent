@@ -25,6 +25,15 @@ const envSchema = z.object({
   AGENT_MAX_STEPS: z.coerce.number().int().positive().default(8),
   AGENT_TOKEN_BUDGET: z.coerce.number().int().positive().default(12000),
   AUTO_APPROVE_MAX_AMOUNT: z.coerce.number().positive().default(1000),
+
+  RUN_WORKER_IN_PROCESS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  AUTO_MIGRATE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
