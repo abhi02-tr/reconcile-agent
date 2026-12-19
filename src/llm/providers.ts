@@ -35,7 +35,20 @@ export class OpenAiProvider implements LlmProvider {
       body: JSON.stringify({
         model: this.model,
         temperature: req.temperature ?? 0,
-        messages: req.messages,
+        messages: req.messages.map((m) =>
+          m.image
+            ? {
+                role: m.role,
+                content: [
+                  { type: 'text', text: m.content },
+                  {
+                    type: 'image_url',
+                    image_url: { url: `data:${m.image.mimeType};base64,${m.image.base64}` },
+                  },
+                ],
+              }
+            : { role: m.role, content: m.content }
+        ),
         ...(req.jsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
       signal: AbortSignal.timeout(req.timeoutMs ?? env.LLM_TIMEOUT_MS),
@@ -88,7 +101,24 @@ export class AnthropicProvider implements LlmProvider {
 
     const chatMessages = req.messages
       .filter((m) => m.role !== 'system')
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) =>
+        m.image
+          ? {
+              role: m.role,
+              content: [
+                {
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: m.image.mimeType,
+                    data: m.image.base64,
+                  },
+                },
+                { type: 'text', text: m.content },
+              ],
+            }
+          : { role: m.role, content: m.content }
+      );
 
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -151,7 +181,10 @@ export class MockLlmProvider implements LlmProvider {
     let payload: unknown;
 
     if (systemText.includes('INVOICE_EXTRACTOR')) {
-      payload = this.mockExtractInvoice(userText);
+      const lastMsg = [...req.messages].reverse().find((m) => m.role === 'user');
+      payload = lastMsg?.image
+        ? this.mockExtractImageInvoice(userText)
+        : this.mockExtractInvoice(userText);
     } else if (systemText.includes('POLICY_EVALUATOR')) {
       payload = this.mockEvaluatePolicy(userText);
     } else {
@@ -168,6 +201,29 @@ export class MockLlmProvider implements LlmProvider {
       provider: this.name,
       model: 'mock-deterministic-v1',
       latencyMs: Math.max(5, Date.now() - started),
+    };
+  }
+
+  private mockExtractImageInvoice(promptText: string) {
+    const isMismatch = /mismatch|920|over/i.test(promptText);
+    const total = isMismatch ? 920 : 750;
+    return {
+      vendorName: 'Acme Cloud Services',
+      invoiceNumber: `INV-IMG-${Date.now().toString().slice(-4)}`,
+      poNumber: 'PO-2026-1001',
+      currency: 'USD',
+      lineItems: [
+        {
+          description: 'Extracted from uploaded invoice image',
+          quantity: 1,
+          unitPrice: total,
+          lineTotal: total,
+        },
+      ],
+      subtotal: total,
+      taxAmount: 0,
+      totalAmount: total,
+      invoiceDate: '2026-12-19',
     };
   }
 

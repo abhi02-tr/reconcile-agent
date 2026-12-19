@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { withTransaction } from '../db/pool.js';
+import { parseUploadedDocument } from '../ingestion/documentParser.js';
 import type { ReconcileJobPayload } from '../queue/reconcileQueue.js';
 
 const SubmitInvoiceSchema = z.object({
@@ -84,6 +85,62 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       invoiceId,
       runId,
       status: 'queued',
+    });
+  });
+
+  app.post('/api/invoices/upload', async (request, reply) => {
+    const file = await request.file();
+    if (!file) {
+      return reply.code(400).send({ error: 'No file uploaded. Attach a "file" field.' });
+    }
+
+    const buffer = await file.toBuffer();
+    const externalRefField = file.fields.externalRef;
+    const externalRef =
+      externalRefField && 'value' in externalRefField && typeof externalRefField.value === 'string'
+        ? externalRefField.value.trim().slice(0, 120) || null
+        : null;
+
+    let parsedDoc;
+    try {
+      parsedDoc = await parseUploadedDocument({
+        buffer,
+        filename: file.filename,
+        mimeType: file.mimetype,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse uploaded file',
+      });
+    }
+
+    const { invoiceId, runId } = await withTransaction(async (client) => {
+      const invRes = await client.query<{ id: string }>(
+        `INSERT INTO invoices (external_ref, raw_payload, source_filename, source_mime_type, status)
+         VALUES ($1, $2, $3, $4, 'pending')
+         RETURNING id`,
+        [externalRef, parsedDoc.rawPayload, parsedDoc.filename, parsedDoc.mimeType]
+      );
+      const createdInvoiceId = invRes.rows[0].id;
+
+      const runRes = await client.query<{ id: string }>(
+        `INSERT INTO agent_runs (invoice_id, status, max_steps, token_budget)
+         VALUES ($1, 'queued', $2, $3)
+         RETURNING id`,
+        [createdInvoiceId, env.AGENT_MAX_STEPS, env.AGENT_TOKEN_BUDGET]
+      );
+
+      return { invoiceId: createdInvoiceId, runId: runRes.rows[0].id };
+    }, pool);
+
+    await queue.add('reconcile-invoice', { type: 'reconcile', runId }, { jobId: runId });
+
+    return reply.code(202).send({
+      invoiceId,
+      runId,
+      status: 'queued',
+      filename: parsedDoc.filename,
+      parseMethod: parsedDoc.parseMethod,
     });
   });
 

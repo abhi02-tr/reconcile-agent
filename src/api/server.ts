@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
+import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { env } from '../config/env.js';
@@ -15,6 +16,12 @@ import { registerRoutes } from './routes.js';
 export async function buildServer() {
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
+  await app.register(fastifyMultipart, {
+    limits: {
+      fileSize: 5 * 1024 * 1024, // 5 MB max upload
+      files: 1,
+    },
+  });
 
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const publicDir = path.resolve(__dirname, '../../public');

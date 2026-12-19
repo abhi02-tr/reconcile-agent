@@ -81,6 +81,27 @@
 
           <form id="invoice-form" novalidate>
             <div class="field">
+              <label for="invoice-file">Upload Invoice File (PDF, PNG, JPG, TXT, JSON, CSV)</label>
+              <div id="dropzone" class="dropzone">
+                <input
+                  id="invoice-file"
+                  name="file"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.json,.csv"
+                  class="file-input"
+                />
+                <div class="dropzone-content">
+                  <span id="file-label" class="dropzone-title">
+                    Drop a PDF/image here or click to browse (max 5 MB)
+                  </span>
+                  <button type="button" id="clear-file-btn" class="btn btn-secondary btn-sm" hidden>
+                    Clear file
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
               <label for="external-ref">External Reference (optional)</label>
               <input
                 id="external-ref"

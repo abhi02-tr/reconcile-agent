@@ -276,6 +276,52 @@ body {
   background: rgba(99, 102, 241, 0.14);
 }
 
+/* File Dropzone */
+.dropzone {
+  position: relative;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 10px;
+  background: #0b101b;
+  padding: 0.9rem 1rem;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.dropzone.dragover {
+  border-color: var(--primary);
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.file-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.dropzone-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.dropzone-title {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.dropzone.has-file .dropzone-title {
+  color: var(--emerald);
+  font-weight: 500;
+}
+
+#clear-file-btn {
+  position: relative;
+  z-index: 2;
+}
+
 /* Forms */
 .field {
   display: flex;

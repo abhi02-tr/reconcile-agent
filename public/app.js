@@ -37,6 +37,10 @@ const els = {
   mCost: document.getElementById('m-cost'),
   mConfidence: document.getElementById('m-confidence'),
   form: document.getElementById('invoice-form'),
+  invoiceFile: document.getElementById('invoice-file'),
+  dropzone: document.getElementById('dropzone'),
+  fileLabel: document.getElementById('file-label'),
+  clearFileBtn: document.getElementById('clear-file-btn'),
   externalRef: document.getElementById('external-ref'),
   rawPayload: document.getElementById('raw-payload'),
   payloadError: document.getElementById('payload-error'),
@@ -259,12 +263,67 @@ async function refreshAll() {
   }
 }
 
+function updateFileSelection(file) {
+  if (file) {
+    const kb = Math.max(1, Math.round(file.size / 1024));
+    els.fileLabel.textContent = `Selected: ${file.name} (${kb} KB)`;
+    els.dropzone.classList.add('has-file');
+    els.clearFileBtn.hidden = false;
+    els.rawPayload.setCustomValidity('');
+    els.rawPayload.removeAttribute('aria-invalid');
+    els.payloadError.textContent = '';
+  } else {
+    els.invoiceFile.value = '';
+    els.fileLabel.textContent = 'Drop a PDF/image here or click to browse (max 5 MB)';
+    els.dropzone.classList.remove('has-file');
+    els.clearFileBtn.hidden = true;
+  }
+}
+
+els.invoiceFile.addEventListener('change', () => {
+  updateFileSelection(els.invoiceFile.files?.[0] || null);
+});
+
+els.clearFileBtn.addEventListener('click', () => {
+  updateFileSelection(null);
+});
+
+['dragenter', 'dragover'].forEach((evt) => {
+  els.dropzone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    els.dropzone.classList.add('dragover');
+  });
+});
+
+['dragleave', 'drop'].forEach((evt) => {
+  els.dropzone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    els.dropzone.classList.remove('dragover');
+  });
+});
+
+els.dropzone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (file) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    els.invoiceFile.files = dt.files;
+    updateFileSelection(file);
+  }
+});
+
 function validatePayloadField() {
+  if (els.invoiceFile.files?.[0]) {
+    els.rawPayload.setCustomValidity('');
+    els.rawPayload.removeAttribute('aria-invalid');
+    els.payloadError.textContent = '';
+    return true;
+  }
   const value = els.rawPayload.value.trim();
   if (!value) {
-    els.rawPayload.setCustomValidity('Please enter an invoice payload or pick a preset.');
+    els.rawPayload.setCustomValidity('Please upload a file, enter an invoice payload, or pick a preset.');
     els.rawPayload.setAttribute('aria-invalid', 'true');
-    els.payloadError.textContent = 'Please enter an invoice payload or pick a preset.';
+    els.payloadError.textContent = 'Please upload a file, enter an invoice payload, or pick a preset.';
     return false;
   }
   els.rawPayload.setCustomValidity('');
@@ -290,6 +349,7 @@ document.querySelectorAll('[data-preset]').forEach((btn) => {
     const key = btn.getAttribute('data-preset');
     const preset = PRESETS[key]?.();
     if (!preset) return;
+    updateFileSelection(null);
     els.externalRef.value = preset.externalRef;
     els.rawPayload.value = preset.rawPayload;
     validatePayloadField();
@@ -304,21 +364,38 @@ els.form.addEventListener('submit', async (e) => {
   }
 
   els.submitBtn.disabled = true;
-  els.submitStatus.textContent = 'Queueing reconciliation job…';
+  els.submitStatus.textContent = 'Uploading & queueing reconciliation job…';
 
   try {
-    const payload = {
-      externalRef: els.externalRef.value.trim() || undefined,
-      rawPayload: els.rawPayload.value.trim(),
-    };
+    const selectedFile = els.invoiceFile.files?.[0];
+    let res;
 
-    const res = await fetchJson('/api/invoices', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+    if (selectedFile) {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      if (els.externalRef.value.trim()) {
+        formData.append('externalRef', els.externalRef.value.trim());
+      }
+      res = await fetchJson('/api/invoices/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      updateFileSelection(null);
+    } else {
+      const payload = {
+        externalRef: els.externalRef.value.trim() || undefined,
+        rawPayload: els.rawPayload.value.trim(),
+      };
+      res = await fetchJson('/api/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    }
 
-    els.submitStatus.textContent = `Queued run ${res.runId.slice(0, 8)}…`;
+    els.submitStatus.textContent = `Queued run ${res.runId.slice(0, 8)}…${
+      res.parseMethod ? ` (${res.parseMethod})` : ''
+    }`;
     await refreshAll();
   } catch (err) {
     els.submitStatus.textContent = err.message;

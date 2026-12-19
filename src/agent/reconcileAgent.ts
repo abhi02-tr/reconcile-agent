@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { env } from '../config/env.js';
+import { tryParseImageEnvelope } from '../ingestion/documentParser.js';
 import type { ResilientLlmClient } from '../llm/client.js';
 import { logger } from '../utils/logger.js';
 import {
@@ -96,13 +97,23 @@ export class ReconcileAgent {
         if (guard) return { runId, status: guard, state };
 
         const started = Date.now();
+        const imageEnvelope = tryParseImageEnvelope(run.raw_payload);
         const extraction = await this.llm.generateStructured(ExtractedInvoiceSchema, [
           {
             role: 'system',
             content:
               'INVOICE_EXTRACTOR: Extract invoice fields into strict JSON with keys: vendorName, invoiceNumber, poNumber (string or null), currency (3-letter ISO), lineItems ([{description, quantity, unitPrice, lineTotal}]), subtotal, taxAmount, totalAmount, invoiceDate.',
           },
-          { role: 'user', content: run.raw_payload },
+          imageEnvelope
+            ? {
+                role: 'user',
+                content: `Extract invoice fields from uploaded image file "${imageEnvelope.filename}".`,
+                image: {
+                  base64: imageEnvelope.base64,
+                  mimeType: imageEnvelope.mimeType,
+                },
+              }
+            : { role: 'user', content: run.raw_payload },
         ]);
 
         tokensUsed += extraction.tokensUsed;
