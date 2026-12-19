@@ -87,6 +87,37 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     });
   });
 
+  app.get('/api/invoices', async () => {
+    const res = await pool.query(
+      `SELECT i.id AS invoice_id,
+              i.vendor_name,
+              i.invoice_number,
+              i.po_number,
+              i.total_amount,
+              i.currency,
+              i.status AS invoice_status,
+              i.created_at,
+              r.id AS run_id,
+              r.status AS run_status,
+              r.current_step,
+              r.max_steps,
+              r.tokens_used,
+              r.cost_usd,
+              r.confidence_score
+       FROM invoices i
+       LEFT JOIN LATERAL (
+         SELECT * FROM agent_runs
+         WHERE invoice_id = i.id
+         ORDER BY created_at DESC
+         LIMIT 1
+       ) r ON TRUE
+       ORDER BY i.created_at DESC
+       LIMIT 25`
+    );
+
+    return { invoices: res.rows };
+  });
+
   app.get('/api/invoices/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const uuidCheck = z.string().uuid().safeParse(id);

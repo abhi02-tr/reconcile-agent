@@ -1,4 +1,7 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { env } from '../config/env.js';
 import { runMigrations } from '../db/migrate.js';
@@ -12,6 +15,13 @@ import { registerRoutes } from './routes.js';
 export async function buildServer() {
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
+
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const publicDir = path.resolve(__dirname, '../../public');
+  await app.register(fastifyStatic, {
+    root: publicDir,
+    prefix: '/',
+  });
 
   const redis = createRedisConnection();
   const queue = createReconcileQueue(redis);

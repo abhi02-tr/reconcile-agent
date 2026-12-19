@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reconcile Agent — AI Invoice Operations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">R</div>
+          <div>
+            <h1>Reconcile Agent</h1>
+            <p class="brand-sub">Autonomous Invoice &amp; PO Reconciliation</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div id="health-pill" class="health-pill" role="status" aria-live="polite">
+            <span class="dot"></span>
+            <span id="health-text">Checking services…</span>
+          </div>
+          <button type="button" id="refresh-btn" class="btn btn-secondary">
+            Refresh
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI Strip -->
+      <section aria-label="Agent metrics" class="metrics-grid">
+        <article class="metric-card">
+          <span class="metric-label">Total Runs</span>
+          <strong id="m-total" class="metric-value">—</strong>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Auto / Completed</span>
+          <strong id="m-completed" class="metric-value text-emerald">—</strong>
+        </article>
+        <article class="metric-card metric-card-highlight">
+          <span class="metric-label">Awaiting Approval</span>
+          <strong id="m-pending" class="metric-value text-amber">—</strong>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Tokens / Cost</span>
+          <strong id="m-cost" class="metric-value">—</strong>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Avg Confidence</span>
+          <strong id="m-confidence" class="metric-value">—</strong>
+        </article>
+      </section>
+
+      <div class="workspace-grid">
+        <!-- Left Column: Submit Invoice -->
+        <section aria-labelledby="submit-heading" class="panel">
+          <div class="panel-header">
+            <h2 id="submit-heading">Submit Invoice</h2>
+            <span class="badge badge-neutral">BullMQ Async</span>
+          </div>
+
+          <div class="preset-row" role="group" aria-label="Sample invoice presets">
+            <button type="button" class="chip" data-preset="exact">
+              Exact Match ($750)
+            </button>
+            <button type="button" class="chip" data-preset="mismatch">
+              Mismatch ($920 → HITL)
+            </button>
+            <button type="button" class="chip" data-preset="unknown">
+              Unknown Vendor → HITL
+            </button>
+          </div>
+
+          <form id="invoice-form" novalidate>
+            <div class="field">
+              <label for="external-ref">External Reference (optional)</label>
+              <input
+                id="external-ref"
+                name="externalRef"
+                type="text"
+                maxlength="120"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="e.g. erp-batch-104"
+              />
+            </div>
+
+            <div class="field">
+              <label for="raw-payload">
+                Invoice Payload (Text or JSON) <span aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="raw-payload"
+                name="rawPayload"
+                rows="7"
+                required
+                aria-describedby="payload-hint payload-error"
+                placeholder="Vendor: Acme Cloud Services&#10;Invoice #: INV-2026-001&#10;PO #: PO-2026-1001&#10;Total: $750.00"
+              ></textarea>
+              <span id="payload-hint" class="hint">
+                Pick a preset above or paste unstructured invoice text / JSON.
+              </span>
+              <span id="payload-error" class="error-text" role="alert"></span>
+            </div>
+
+            <div class="form-footer">
+              <button type="submit" id="submit-btn" class="btn btn-primary">
+                Run Reconciliation Agent
+              </button>
+              <span id="submit-status" class="status-text" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- Right Column: Human-in-the-Loop Queue -->
+        <section aria-labelledby="hitl-heading" class="panel">
+          <div class="panel-header">
+            <h2 id="hitl-heading">Human-in-the-Loop Queue</h2>
+            <span id="hitl-count-badge" class="badge badge-amber">0 pending</span>
+          </div>
+          <div id="hitl-list" class="hitl-list">
+            <div class="empty-state">
+              No runs awaiting approval. Invoices with mismatches or high-risk vendors pause here.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Recent Reconciliation Runs Table -->
+      <section aria-labelledby="runs-caption" class="panel table-panel">
+        <div class="panel-header">
+          <h2 id="runs-caption">Recent Reconciliation Runs</h2>
+          <span class="hint">Click any row to inspect the agent step trace</span>
+        </div>
+
+        <div tabindex="0" role="region" aria-labelledby="runs-caption" class="table-wrapper">
+          <table id="runs-table">
+            <thead>
+              <tr>
+                <th scope="col">Invoice</th>
+                <th scope="col">Vendor</th>
+                <th scope="col">PO #</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Steps</th>
+                <th scope="col">Tokens / Cost</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody id="runs-tbody">
+              <tr>
+                <td colspan="8" class="empty-cell">Loading reconciliation runs…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- HITL Decision Modal -->
+    <dialog id="decision-dialog" closedby="any" aria-labelledby="decision-title">
+      <div class="dialog-header">
+        <h1 id="decision-title">Review Flagged Invoice</h1>
+        <button type="button" class="icon-close" data-close-dialog="decision-dialog" aria-label="Close dialog">
+          ✕
+        </button>
+      </div>
+      <div id="decision-summary" class="dialog-summary"></div>
+      <form id="decision-form" method="dialog">
+        <div class="field">
+          <label for="reviewer-notes">Reviewer Notes (optional)</label>
+          <textarea
+            id="reviewer-notes"
+            name="notes"
+            rows="3"
+            placeholder="e.g. Verified freight surcharge with vendor"
+          ></textarea>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="decision-dialog">
+            Cancel
+          </button>
+          <button type="submit" value="reject" class="btn btn-danger">
+            Reject Invoice
+          </button>
+          <button type="submit" value="approve" class="btn btn-success" autofocus>
+            Approve &amp; Post to Ledger
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Step Trace Inspector Modal -->
+    <dialog id="trace-dialog" class="dialog-wide" closedby="any" aria-labelledby="trace-title">
+      <div class="dialog-header">
+        <h1 id="trace-title">Agent Execution Trace</h1>
+        <button type="button" class="icon-close" data-close-dialog="trace-dialog" aria-label="Close dialog">
+          ✕
+        </button>
+      </div>
+      <div id="trace-content" class="trace-content"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-close-dialog="trace-dialog" autofocus>
+          Close
+        </button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
