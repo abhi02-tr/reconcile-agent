@@ -4,13 +4,15 @@
   "description": "Production-grade Invoice & Expense Reconciliation AI Agent with Human-in-the-Loop checkpoints, BullMQ queues, and strict guardrails",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('src/db/migrations','dist/db/migrations',{recursive:true})\"",
     "start:api": "node dist/api/server.js",
     "start:worker": "node dist/worker.js",
     "dev:api": "tsx watch src/api/server.ts",
     "dev:worker": "tsx watch src/worker.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:migrate:prod": "node dist/db/migrate.js",
+    "db:seed:prod": "node dist/db/seed.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
